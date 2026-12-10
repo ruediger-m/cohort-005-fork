@@ -6,7 +6,7 @@ import {
   quizAttempts,
   quizAnswers,
 } from "~/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 export function getQuizByLessonId(lessonId: number) {
   return db.select().from(quizzes).where(eq(quizzes.lessonId, lessonId)).get();
@@ -23,14 +23,20 @@ export function getQuizWithQuestions(quizId: number) {
     .orderBy(quizQuestions.position)
     .all();
 
-  const questionsWithOptions = questions.map((question) => {
-    const options = db
-      .select()
-      .from(quizOptions)
-      .where(eq(quizOptions.questionId, question.id))
-      .all();
-    return { ...question, options };
-  });
+  const options = db
+    .select()
+    .from(quizOptions)
+    .where(
+      inArray(
+        quizOptions.questionId,
+        questions.map((question) => question.id)
+      )
+    )
+    .all();
+  const questionsWithOptions = questions.map((question) => ({
+    ...question,
+    options: options.filter((option) => option.questionId === question.id),
+  }));
 
   return { ...quiz, questions: questionsWithOptions };
 }
@@ -119,24 +125,22 @@ function recordAttempt(attempt: {
   questionResults: QuestionResult[];
 }) {
   const { userId, quizId, score, passed, questionResults } = attempt;
-  const saved = db
-    .insert(quizAttempts)
-    .values({ userId, quizId, score, passed })
-    .returning()
-    .get();
-
-  for (const result of questionResults) {
-    if (result.selectedOptionId !== null) {
-      db.insert(quizAnswers)
-        .values({
-          attemptId: saved.id,
-          questionId: result.questionId,
-          selectedOptionId: result.selectedOptionId,
-        })
+  const answers = questionResults.flatMap(({ questionId, selectedOptionId }) =>
+    selectedOptionId === null ? [] : [{ questionId, selectedOptionId }]
+  );
+  return db.transaction((tx) => {
+    const saved = tx
+      .insert(quizAttempts)
+      .values({ userId, quizId, score, passed })
+      .returning()
+      .get();
+    if (answers.length > 0) {
+      tx.insert(quizAnswers)
+        .values(answers.map((answer) => ({ ...answer, attemptId: saved.id })))
         .run();
     }
-  }
-  return saved;
+    return saved;
+  });
 }
 
 export function computeResult(
