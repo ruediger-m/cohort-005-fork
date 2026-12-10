@@ -43,7 +43,7 @@ export function FullLesson({ data }: { data: FullLessonData }) {
           <LessonVideo data={data} />
 
           {/* Note — under the video, so the Student can write while they watch */}
-          {currentUserId && <LessonNote note={data.note} />}
+          {currentUserId && <LessonNote key={lesson.id} note={data.note} />}
 
           <LessonContent contentHtml={data.contentHtml} lesson={lesson} />
 
