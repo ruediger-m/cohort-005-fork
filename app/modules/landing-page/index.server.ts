@@ -15,8 +15,9 @@ export type {
 export function createLandingPage(database: Db) {
   return {
     /**
-     * The newest published courses, the topics that have a published course,
-     * and the catalogue totals. Drafts and archived courses never count.
+     * The newest published courses, the six busiest topics with a published
+     * course, and the catalogue totals across every topic. Drafts and
+     * archived courses never count.
      */
     get() {
       return getLandingPage(database);

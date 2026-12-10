@@ -146,6 +146,18 @@ describe("topics", () => {
       { name: "Programming", slug: "programming", courseCount: 1 },
     ]);
   });
+
+  it("lists at most six topics, but counts them all in the stats", () => {
+    for (const name of ["A", "B", "C", "D", "E", "F", "G"]) {
+      addCourse(`${name} course`, { categoryId: addCategory(name) });
+    }
+
+    const { topics, stats } = landing();
+
+    expect(topics).toHaveLength(6);
+    expect(topics.map((topic) => topic.name)).not.toContain("Programming");
+    expect(stats).toMatchObject({ courseCount: 8, topicCount: 8 });
+  });
 });
 
 describe("stats", () => {

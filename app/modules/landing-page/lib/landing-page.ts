@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, inArray } from "drizzle-orm";
 import type { BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import * as schema from "~/db/schema";
 import {
@@ -13,6 +13,7 @@ import {
 export type Db = BetterSQLite3Database<typeof schema>;
 
 const FEATURED_COURSE_LIMIT = 3;
+const TOPIC_LIMIT = 6;
 
 export type FeaturedCourse = {
   id: number;
@@ -92,7 +93,23 @@ function getTopics(db: Db): Topic[] {
     .innerJoin(courses, and(eq(courses.categoryId, categories.id), isPublished))
     .groupBy(categories.id)
     .orderBy(desc(count(courses.id)), categories.name)
+    .limit(TOPIC_LIMIT)
     .all();
+}
+
+function countPublishedCoursesAndTopics(db: Db) {
+  const row = db
+    .select({
+      courseCount: count(courses.id),
+      topicCount: countDistinct(courses.categoryId),
+    })
+    .from(courses)
+    .where(isPublished)
+    .get();
+  return {
+    courseCount: row?.courseCount ?? 0,
+    topicCount: row?.topicCount ?? 0,
+  };
 }
 
 function countPublishedLessons(db: Db) {
@@ -106,18 +123,12 @@ function countPublishedLessons(db: Db) {
   return row?.lessonCount ?? 0;
 }
 
-function sumCourses(topics: Topic[]) {
-  return topics.reduce((total, topic) => total + topic.courseCount, 0);
-}
-
 export function getLandingPage(db: Db): LandingPage {
-  const topics = getTopics(db);
   return {
     featuredCourses: getFeaturedCourses(db),
-    topics,
+    topics: getTopics(db),
     stats: {
-      courseCount: sumCourses(topics),
-      topicCount: topics.length,
+      ...countPublishedCoursesAndTopics(db),
       lessonCount: countPublishedLessons(db),
     },
   };
