@@ -53,6 +53,18 @@ const saveNoteSchema = z.object({
     ),
 });
 
+const submitQuizSchema = z.object({
+  quizId: z.coerce.number().int().positive(),
+});
+
+const quizAnswerSchema = z.tuple([
+  z
+    .string()
+    .regex(/^question-\d+$/)
+    .transform((key) => Number(key.slice("question-".length))),
+  z.coerce.number().int().positive(),
+]);
+
 const deleteCommentSchema = z.object({
   intent: z.literal("delete-comment"),
   commentId: z.coerce.number().int(),
@@ -231,10 +243,11 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   if (intent === "submit-quiz") {
-    const quizId = Number(formData.get("quizId"));
-    if (isNaN(quizId)) {
+    const parsed = parseFormData(formData, submitQuizSchema);
+    if (!parsed.success) {
       throw data("Invalid quiz ID", { status: 400 });
     }
+    const { quizId } = parsed.data;
     // Scope the quiz to this lesson so a quiz elsewhere can't be reached by
     // posting its id to this route.
     const quiz = getQuizById(quizId);
@@ -242,15 +255,14 @@ export async function action({ params, request }: Route.ActionArgs) {
       throw data("Quiz not found", { status: 404 });
     }
 
-    // Collect answers: form fields named "question-{questionId}" with value = optionId
+    // Answers arrive as "question-{questionId}" = optionId; anything else is
+    // skipped, so an unanswered or malformed field scores as no answer.
     const selectedAnswers: Record<number, number> = {};
-    for (const [key, value] of formData.entries()) {
-      if (key.startsWith("question-")) {
-        const questionId = Number(key.replace("question-", ""));
-        const optionId = Number(value);
-        if (!isNaN(questionId) && !isNaN(optionId)) {
-          selectedAnswers[questionId] = optionId;
-        }
+    for (const entry of formData.entries()) {
+      const answer = quizAnswerSchema.safeParse(entry);
+      if (answer.success) {
+        const [questionId, optionId] = answer.data;
+        selectedAnswers[questionId] = optionId;
       }
     }
 
