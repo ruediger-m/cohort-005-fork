@@ -76,6 +76,10 @@ function addLessons(courseId: number, perModule: number[]) {
   });
 }
 
+function setEveryCourseStatus(status: CourseStatus) {
+  db.update(schema.courses).set({ status }).run();
+}
+
 // ─── Tests ───
 
 describe("featured courses", () => {
@@ -123,7 +127,7 @@ describe("featured courses", () => {
   });
 
   it("is empty when nothing is published", () => {
-    db.update(schema.courses).set({ status: CourseStatus.Draft }).run();
+    setEveryCourseStatus(CourseStatus.Draft);
 
     expect(landing().featuredCourses).toEqual([]);
   });
@@ -183,7 +187,7 @@ describe("stats", () => {
   });
 
   it("is all zeros for an empty catalogue", () => {
-    db.update(schema.courses).set({ status: CourseStatus.Archived }).run();
+    setEveryCourseStatus(CourseStatus.Archived);
 
     expect(landing().stats).toEqual({
       courseCount: 0,
